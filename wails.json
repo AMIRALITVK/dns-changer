@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "$schema": "https://wails.io/schemas/config.v2.json",
   "name": "dns-changer",
   "outputfilename": "Dns Changer",
@@ -9,5 +9,8 @@
   "author": {
     "name": "Amirali Tavakoli",
     "email": "amirtvk96@gmail.com"
+  },
+  "info": {
+    "productVersion": "1.2.0"
   }
 }
