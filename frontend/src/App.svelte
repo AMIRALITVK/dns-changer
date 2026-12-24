@@ -26,8 +26,6 @@
   let dragId = null;
   let dragOverId = null;
   let busyProfileId = null;
-  let search = '';
-  let searchEl = null;
   let showBackup = false;
   let backupText = '';
   let backupError = '';
@@ -46,13 +44,7 @@
   $: displayProfiles = buildDisplayProfiles(profiles, currentDNS);
   $: selected = displayProfiles.find(p => p.id === selectedId) || null;
   $: hasProfiles = profiles && profiles.length > 0;
-  $: q = search.trim().toLowerCase();
-  $: visibleProfiles = displayProfiles.filter(p =>
-    !q ||
-    (p.name && p.name.toLowerCase().includes(q)) ||
-    (p.servers || []).some(s => s.toLowerCase().includes(q)) ||
-    (p.id === '__dhcp__' && 'dhcp automatic router isp'.includes(q))
-  );
+  $: visibleProfiles = displayProfiles;
   $: dnsActive = selected ? isProfileActive(selected, currentDNS) : false;
 
   function findMatchingProfile(dns, list) {
@@ -151,11 +143,6 @@
     if (e.key === 'Escape') {
       if (showBackup) { showBackup = false; return; }
       if (showModal) { showModal = false; return; }
-      if (e.target === searchEl) {
-        if (search) { search = ''; }
-        else { e.target.blur(); }
-        return;
-      }
       if (!isTyping(e.target)) selectedId = null;
       return;
     }
@@ -164,10 +151,7 @@
     if (e.metaKey || e.ctrlKey || e.altKey) return;
 
     const key = e.key;
-    if (key === '/') {
-      e.preventDefault();
-      searchEl && searchEl.focus();
-    } else if (key === 'n' || key === 'N') {
+    if (key === 'n' || key === 'N') {
       e.preventDefault();
       openAdd();
     } else if (key === 'p' || key === 'P') {
@@ -392,7 +376,7 @@
   }
 
   function handleDragStart(e, profile) {
-    if (profile.id === '__dhcp__' || profile.id === '__custom__' || q) return;
+    if (profile.id === '__dhcp__' || profile.id === '__custom__') return;
     dragId = profile.id;
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('text/plain', profile.id);
@@ -464,6 +448,20 @@
       pingAllRunning = false;
     }
   }
+
+  // async function flushDNSCache() {
+  //   if (busyProfileId) return;
+  //   busyProfileId = 'flush-cache';
+  //   try {
+  //     await window.go.main.App.FlushDNSCache();
+  //     setStatus('DNS cache flushed', 'success');
+  //   } catch (e) {
+  //     setStatus('Flush DNS cache failed: ' + (e.message || e), 'error');
+  //   } finally {
+  //     busyProfileId = null;
+  //   }
+  //   await refreshCurrent(true);
+  // }
 
   function pingClass(r) {
     if (!r) return '';
@@ -629,16 +627,6 @@
       </div>
 
       <div class="header-side right">
-        <div class="search-box">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input bind:this={searchEl} type="text" bind:value={search} placeholder="Search (/)" aria-label="Search profiles" />
-          {#if search}
-            <button class="search-clear" aria-label="Clear search" on:click={() => { search = ''; searchEl && searchEl.focus(); }}>
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-            </button>
-          {/if}
-        </div>
-
         <button class="btn btn-ghost" title="Ping all DNS servers" on:click={pingAll} disabled={!hasProfiles || pingAllRunning}>
           {#if pingAllRunning}
             <span class="btn-spinner"></span>
@@ -652,6 +640,21 @@
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           Backup
         </button>
+
+        <!-- Flush DNS cache button disabled for now
+        <button class="btn btn-ghost" title="Flush DNS cache" aria-label="Flush DNS cache" on:click={flushDNSCache}>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 6h18"/>
+            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="3" cy="3" r="1"/>
+              <circle cx="21" cy="3" r="1"/>
+              <circle cx="3" cy="21" r="1"/>
+              <circle cx="21" cy="21" r="1"/>
+            </svg>
+          </svg>
+        </button>
+        -->
 
         <button class="btn btn-primary" on:click={openAdd} title="New profile (N)">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -693,7 +696,7 @@
             class:dns-active={isActive}
             class:dragging={dragId === profile.id}
             class:drag-over={dragOverId === profile.id && dragId !== profile.id}
-            draggable={!isDhcp && !isCustom && !q}
+            draggable={!isDhcp && !isCustom}
             on:click={() => selectProfile(profile.id)}
             role="button"
             tabindex="0"
@@ -705,7 +708,7 @@
             on:dragend={handleDragEnd}
           >
             <div class="card-left">
-              {#if !isDhcp && !isCustom && !q}
+              {#if !isDhcp && !isCustom}
                 <div class="drag-handle" title="Drag to reorder">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="18" x2="16" y2="18"/></svg>
                 </div>
@@ -790,12 +793,7 @@
         {/each}
       </div>
 
-      {#if q && visibleProfiles.length === 0}
-        <div class="empty">
-          <p>No profiles match "{search}"</p>
-          <button class="btn btn-ghost" on:click={() => { search = ''; searchEl && searchEl.focus(); }}>Clear search</button>
-        </div>
-      {:else if !hasProfiles}
+      {#if !hasProfiles}
         <div class="empty">
           <p>No custom profiles yet</p>
           <button class="btn btn-primary" on:click={openAdd}>
@@ -810,7 +808,7 @@
   <footer class="footer">
     <span>v{APP_VERSION}</span>
     <span class="hints">
-      <kbd>↑</kbd><kbd>↓</kbd> select · <kbd>Enter</kbd> apply · <kbd>/</kbd> search · <kbd>N</kbd> new · <kbd>P</kbd> ping
+      <kbd>↑</kbd><kbd>↓</kbd> select · <kbd>Enter</kbd> apply · <kbd>N</kbd> new · <kbd>P</kbd> ping
     </span>
   </footer>
 </div>
@@ -977,39 +975,29 @@
   .select-hint { font-size: 12px; color: var(--text-muted); }
 
   .dns-switch {
-    width: 40px; height: 22px;
+    width: 58px; height: 32px;
     border-radius: 999px;
     background: rgba(255,255,255,0.12);
     border: 1px solid var(--border);
+    box-shadow: inset 0 1px 3px rgba(0,0,0,0.25);
     position: relative;
     cursor: pointer;
     padding: 0;
     flex-shrink: 0;
-    transition: background 0.2s, border-color 0.2s;
+    transition: background 0.2s, border-color 0.2s, box-shadow 0.2s;
   }
   .dns-switch .knob {
-    position: absolute; top: 2px; left: 2px;
-    width: 16px; height: 16px; border-radius: 50%;
+    position: absolute; top: 3px; left: 3px;
+    width: 24px; height: 24px; border-radius: 50%;
     background: #94a3b8;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.35);
     transition: transform 0.2s, background 0.2s;
   }
-  .dns-switch.on { background: rgba(74,222,128,0.25); border-color: rgba(74,222,128,0.5); }
-  .dns-switch.on .knob { transform: translateX(18px); background: var(--success); }
+  .dns-switch.on { background: rgba(74,222,128,0.25); border-color: rgba(74,222,128,0.5); box-shadow: inset 0 1px 3px rgba(0,0,0,0.25), 0 0 0 3px rgba(74,222,128,0.12); }
+  .dns-switch.on .knob { transform: translateX(26px); background: var(--success); }
   .dns-switch:disabled { opacity: 0.5; cursor: default; }
   .switch-label { font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
   .switch-label.on { color: var(--success); }
-
-  .search-box { position: relative; display: flex; align-items: center; }
-  .search-box > svg { position: absolute; left: 9px; color: var(--text-muted); pointer-events: none; }
-  .search-box input { width: 150px; padding: 7px 26px 7px 27px; font-size: 12px; }
-  .search-clear {
-    position: absolute; right: 4px;
-    width: 20px; height: 20px; border-radius: 5px;
-    border: none; background: transparent;
-    color: var(--text-muted); cursor: pointer;
-    display: flex; align-items: center; justify-content: center;
-  }
-  .search-clear:hover { background: var(--surface-hover); color: var(--text); }
 
   /* ─── Buttons ─── */
   .btn {

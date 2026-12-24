@@ -8,6 +8,7 @@ import (
 type Manager interface {
 	SetDNS(servers []string) error
 	RemoveDNS() error
+	// FlushDNSCache() error
 	GetCurrentDNS() ([]string, error)
 	GetActiveInterface() (string, error)
 }

@@ -69,9 +69,18 @@ func (m *darwinManager) getServiceName() (string, error) {
 	return "Wi-Fi", nil
 }
 
-func (m *darwinManager) networksetupAdmin(args ...string) error {
-	shellCmd := "/usr/sbin/networksetup " + strings.Join(args, " ")
-	script := "do shell script \"" + shellCmd + "\" with administrator privileges"
+func shellQuote(s string) string {
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+func escapeAppleScript(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, `"`, `\"`)
+	return s
+}
+
+func runAdminScript(shellCmd string) error {
+	script := "do shell script \"" + escapeAppleScript(shellCmd) + "\" with administrator privileges"
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "osascript", "-e", script).CombinedOutput()
@@ -80,6 +89,37 @@ func (m *darwinManager) networksetupAdmin(args ...string) error {
 	}
 	return nil
 }
+
+func quoteArgs(args []string) string {
+	quoted := make([]string, len(args))
+	for i, a := range args {
+		quoted[i] = shellQuote(a)
+	}
+	return strings.Join(quoted, " ")
+}
+
+func (m *darwinManager) networksetupAdmin(args ...string) error {
+	return runAdminScript("/usr/sbin/networksetup " + quoteArgs(args))
+}
+
+// // networksetupAndFlushAdmin applies DNS settings and flushes the resolver cache
+// // in the same elevated shell command, so the user is only prompted for admin once.
+// func (m *darwinManager) networksetupAndFlushAdmin(args ...string) error {
+// 	cmd := "/usr/sbin/networksetup " + quoteArgs(args)
+// 	flush := "/usr/bin/dscacheutil -flushcache >/dev/null 2>&1 || true; " +
+// 		"/usr/bin/killall -HUP mDNSResponder >/dev/null 2>&1 || true"
+// 	return runAdminScript(cmd + " && { " + flush + "; }")
+// }
+//
+// func (m *darwinManager) flushCache() error {
+// 	// dscacheutil works without root, but mDNSResponder is root-owned.
+// 	_, _ = execCombined("/usr/bin/dscacheutil", "-flushcache")
+// 	if _, err := execCombined("/usr/bin/killall", "-HUP", "mDNSResponder"); err == nil {
+// 		return nil
+// 	}
+// 	// Only prompt for elevation if the unprivileged signal could not reach mDNSResponder.
+// 	return runAdminScript("/usr/bin/killall -HUP mDNSResponder >/dev/null 2>&1 || true")
+// }
 
 func (m *darwinManager) SetDNS(servers []string) error {
 	service, err := m.getServiceName()
@@ -92,20 +132,12 @@ func (m *darwinManager) SetDNS(servers []string) error {
 
 	out, err := execCombined("networksetup", args...)
 	if err == nil {
+		// _ = m.flushCache()
 		return nil
 	}
 	_ = out
 
-	quoted := make([]string, len(args))
-	for i, a := range args {
-		if strings.Contains(a, " ") {
-			quoted[i] = "\"" + a + "\""
-		} else {
-			quoted[i] = a
-		}
-	}
-
-	return m.networksetupAdmin(quoted...)
+	return m.networksetupAdmin(args...)
 }
 
 func (m *darwinManager) RemoveDNS() error {
@@ -116,12 +148,17 @@ func (m *darwinManager) RemoveDNS() error {
 
 	out, err := execCombined("networksetup", "-setdnsservers", service, "empty")
 	if err == nil {
+		// _ = m.flushCache()
 		return nil
 	}
 	_ = out
 
 	return m.networksetupAdmin("-setdnsservers", service, "empty")
 }
+
+// func (m *darwinManager) FlushDNSCache() error {
+// 	return m.flushCache()
+// }
 
 func (m *darwinManager) GetCurrentDNS() ([]string, error) {
 	service, err := m.getServiceName()

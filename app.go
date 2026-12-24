@@ -129,6 +129,13 @@ func (a *App) RemoveDNS() error {
 	return a.dnsMgr.RemoveDNS()
 }
 
+// func (a *App) FlushDNSCache() error {
+// 	if a.dnsMgr == nil {
+// 		return nil
+// 	}
+// 	return a.dnsMgr.FlushDNSCache()
+// }
+
 func (a *App) GetCurrentDNS() []string {
 	if a.dnsMgr == nil {
 		return []string{}

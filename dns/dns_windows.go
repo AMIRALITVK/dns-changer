@@ -106,7 +106,11 @@ func (m *windowsManager) SetDNS(servers []string) error {
 	}
 	defer key.Close()
 
-	return key.SetStringValue("NameServer", strings.Join(servers, " "))
+	if err := key.SetStringValue("NameServer", strings.Join(servers, " ")); err != nil {
+		return err
+	}
+	// _ = m.FlushDNSCache()
+	return nil
 }
 
 func (m *windowsManager) RemoveDNS() error {
@@ -124,8 +128,22 @@ func (m *windowsManager) RemoveDNS() error {
 	if err := key.DeleteValue("NameServer"); err != nil && err != registry.ErrNotExist {
 		return err
 	}
+	// _ = m.FlushDNSCache()
 	return nil
 }
+
+// func (m *windowsManager) FlushDNSCache() error {
+// 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+// 	defer cancel()
+// 	cmd := exec.CommandContext(ctx, "ipconfig", "/flushdns")
+// 	// Avoid flashing a console window from the GUI app.
+// 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+// 	out, err := cmd.CombinedOutput()
+// 	if err != nil {
+// 		return fmt.Errorf("ipconfig /flushdns failed: %w: %s", err, strings.TrimSpace(string(out)))
+// 	}
+// 	return nil
+// }
 
 func (m *windowsManager) GetCurrentDNS() ([]string, error) {
 	guid, err := getActiveInterfaceGUID()
